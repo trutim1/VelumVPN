@@ -58,7 +58,7 @@ const browser = await chromium.launch({
   channel: process.env.VELUM_TEST_BROWSER_CHANNEL || (process.platform === 'win32' ? 'msedge' : undefined),
 });
 
-async function newScenario({ initial = rules(), delayLoad = false, rejectLoad = false } = {}) {
+async function newScenario({ initial = rules(), delayLoad = false, rejectLoad = false, rulesUnavailable = false } = {}) {
   const context = await browser.newContext({ viewport: { width: 380, height: 720 }, locale: 'ru-RU' });
   const page = await context.newPage();
   page.setDefaultTimeout(8_000);
@@ -87,11 +87,14 @@ async function newScenario({ initial = rules(), delayLoad = false, rejectLoad = 
     }
     if (command === 'list_profiles') return [structuredClone(profile)];
     if (command === 'list_protocols') return [];
-    if (command === 'tunnel_status') return { state: 'disconnected', profile: null, message: null, platform: 'windows', backend_trusted: true };
+    if (command === 'tunnel_status') return {
+      state: 'disconnected', profile: null, message: null,
+      platform: rulesUnavailable ? 'macos' : 'windows', backend_trusted: !rulesUnavailable,
+    };
     if (command === 'load_application_rules') {
       if (native.loadGate) await native.loadGate.promise;
       if (native.rejectLoad) throw new Error('Synthetic encrypted-store read failure');
-      return storage.read();
+      return rulesUnavailable ? null : storage.read();
     }
     if (command === 'select_application') return structuredClone(native.selections.shift() ?? null);
     if (command === 'save_application_rules') {
@@ -329,9 +332,30 @@ async function testLoadError() {
   } finally { await scenario.context.close(); }
 }
 
+async function testUnavailableRules() {
+  const scenario = await newScenario({ rulesUnavailable: true });
+  const { page, native } = scenario;
+  try {
+    assert.equal(await page.locator('#power').isDisabled(), true);
+    assert.doesNotMatch(await page.locator('#split-detail').innerText(), /Ошибка чтения/);
+    assert.doesNotMatch(await page.locator('#toast').textContent(), /Не удалось прочитать/);
+    await page.locator('#split-shortcut').click();
+    await dialogReady(page);
+    await page.locator('[data-split="apps"]').click();
+    const notice = page.locator('#sheet-content .screen-notice');
+    await notice.waitFor();
+    assert.match(await notice.innerText(), /только в Windows/);
+    assert.equal(await page.locator('#add-application, #save-applications, #reset-applications').count(), 0);
+    assert.equal(native.saved.length, 0);
+    await assertBoundary(scenario);
+    console.log('APP_RULES_UNAVAILABLE_OK: macOS shows platform availability without editor or reset.');
+  } finally { await scenario.context.close(); }
+}
+
 try {
   await testEditorAndLanguage();
   await testDelayedLoad();
   await testPendingSave();
   await testLoadError();
+  await testUnavailableRules();
 } finally { await browser.close(); }

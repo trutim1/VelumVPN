@@ -231,8 +231,9 @@ let policy = 'profile_routes';
 let applicationRules: ApplicationRules = { schema_version: 1, mode: 'off', applications: [] };
 let applicationRulesLoaded = !tauriRuntimeAvailable;
 let applicationRulesFailed = false;
+let applicationRulesUnavailable = false;
 let applicationRulesBusy = false;
-const appRulesBlockConnect = () => !applicationRulesLoaded || applicationRulesFailed || applicationRules.mode !== 'off';
+const appRulesBlockConnect = () => !applicationRulesLoaded || applicationRulesFailed || applicationRulesUnavailable || applicationRules.mode !== 'off';
 
 const query = <T extends Element>(selector: string) => document.querySelector<T>(selector)!;
 const sheet = createBottomSheet(query<HTMLDialogElement>('#bottom-sheet'));
@@ -434,7 +435,9 @@ function openSplitSheet() {
 async function loadApplicationRules() {
   if (!tauriRuntimeAvailable) return;
   try {
-    applicationRules = await invoke<ApplicationRules>('load_application_rules');
+    const rules = await invoke<ApplicationRules | null>('load_application_rules');
+    applicationRulesUnavailable = rules === null;
+    if (rules !== null) applicationRules = rules;
     applicationRulesFailed = false;
   } catch {
     applicationRulesFailed = true;
@@ -448,6 +451,12 @@ async function loadApplicationRules() {
 function openApplicationSheet() {
   if (!applicationRulesLoaded || applicationRulesBusy) {
     toast('Правила приложений загружаются. Повторите через несколько секунд.');
+    return;
+  }
+  if (applicationRulesUnavailable) {
+    openSheet('Туннелирование приложений', container => {
+      setSheetContent(container, '<p class="screen-notice">Настройка правил приложений пока доступна только в Windows.</p>');
+    }, openSplitSheet);
     return;
   }
   const draft: ApplicationRules = structuredClone(applicationRules);
@@ -577,7 +586,9 @@ function openApplicationSheet() {
         await invoke<ApplicationRules>('save_application_rules', { rules: { schema_version: 1, mode: 'off', applications: [] } });
         // Recovery is not successful until the native encrypted store can be
         // read again. No transition to Off on a failed/ambiguous IPC response.
-        applicationRules = await invoke<ApplicationRules>('load_application_rules');
+        const rules = await invoke<ApplicationRules | null>('load_application_rules');
+        if (rules === null) throw new Error('Application rule storage is unavailable');
+        applicationRules = rules;
         applicationRulesFailed = false;
         draft.mode = applicationRules.mode;
         draft.applications = structuredClone(applicationRules.applications);

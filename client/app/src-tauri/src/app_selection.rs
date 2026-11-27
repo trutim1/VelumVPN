@@ -343,8 +343,14 @@ fn storage_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 }
 
 #[tauri::command]
-pub fn load_application_rules(app: tauri::AppHandle) -> Result<ApplicationRules, String> {
-    load_rules(&app)
+pub fn load_application_rules(app: tauri::AppHandle) -> Result<Option<ApplicationRules>, String> {
+    // The editor has no macOS store. Keep this distinct from a read failure
+    // and leave the backend's connection gate on the strict load_rules path.
+    if cfg!(target_os = "macos") {
+        Ok(None)
+    } else {
+        load_rules(&app).map(Some)
+    }
 }
 
 pub fn load_rules(app: &tauri::AppHandle) -> Result<ApplicationRules, String> {
@@ -487,6 +493,9 @@ pub fn save_application_rules(
     runtime: tauri::State<'_, super::Runtime>,
     rules: ApplicationRules,
 ) -> Result<ApplicationRules, String> {
+    if cfg!(target_os = "macos") {
+        return Err("Правила приложений пока доступны только в Windows".into());
+    }
     let data = app
         .path()
         .app_data_dir()

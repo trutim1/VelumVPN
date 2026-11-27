@@ -40,6 +40,7 @@ export const en = Object.freeze({
   'Ожидает проверки': 'Awaiting verification',
   'Служба запущена, но защита трафика не подтверждена': 'Service started, but traffic protection is unverified',
   'Не удалось прочитать правила приложений. Подключение заблокировано.': 'Could not read application rules. Connection is blocked.',
+  'Настройка правил приложений пока доступна только в Windows.': 'Application rules can currently be configured only on Windows.',
   'Это редактор правил, а не работающая маршрутизация приложений. Правила сохраняются локально. Если включён режим приложений, подключение заблокировано до реализации и проверки сетевого фильтра.': 'This is a rule editor, not working per-app routing. Rules are stored locally. Selecting an application mode blocks connection until the network filter is implemented and verified.',
   'Режим приложений': 'Application mode',
   'Выключено': 'Off',
